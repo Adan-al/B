@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knowledge Graph</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22253a;
+    --border: #2a2d3a;
+    --text: #e2e4e9;
+    --muted: #8b8fa3;
+    --accent: #6c8cff;
+    --accent-hover: #8aa4ff;
+    --accent-dim: rgba(108,140,255,0.12);
+    --danger: #ff4455;
+    --danger-hover: #ff6675;
+    --success: #33cc44;
+    --warn: #ffaa33;
+    --tag-bg: #262a3a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+  }
+
+  /* ── Layout ──────────────────────────────────── */
+  .app { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  header h1 { font-size: 1.4rem; font-weight: 600; }
+  .stats { display: flex; gap: 16px; font-size: 0.8rem; color: var(--muted); }
+  .stats span { display: flex; align-items: center; gap: 4px; }
+  .stat-num { color: var(--accent); font-weight: 600; }
+
+  /* ── Form inputs ─────────────────────────────── */
+  input, textarea, select {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 8px 12px; font-size: 0.88rem; outline: none;
+    font-family: inherit;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  textarea { resize: vertical; width: 100%; min-height: 70px; }
+  button {
+    background: var(--accent); color: #fff; border: none; border-radius: 6px;
+    padding: 7px 14px; font-size: 0.85rem; cursor: pointer; white-space: nowrap;
+    font-family: inherit; transition: background .15s;
+  }
+  button:hover { background: var(--accent-hover); }
+  button.danger { background: var(--danger); }
+  button.danger:hover { background: var(--danger-hover); }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  button.ghost:hover { border-color: var(--accent); color: var(--text); background: transparent; }
+  button.sm { padding: 4px 10px; font-size: 0.78rem; }
+
+  /* ── Toolbar ─────────────────────────────────── */
+  .toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .toolbar input { flex: 1; min-width: 180px; }
+  .tag-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tag-pill {
+    background: var(--tag-bg); color: var(--accent); border: 1px solid transparent;
+    padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; cursor: pointer;
+    transition: all .15s;
+  }
+  .tag-pill:hover, .tag-pill.active { border-color: var(--accent); background: var(--accent-dim); }
+
+  /* ── Three-column layout ─────────────────────── */
+  .main { display: grid; grid-template-columns: 300px 1fr 320px; gap: 16px; min-height: 500px; }
+  @media (max-width: 960px) { .main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .panel-head {
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+    font-size: 0.85rem; color: var(--muted); font-weight: 500;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .panel-body { padding: 10px; flex: 1; overflow-y: auto; }
+
+  /* ── Note list (left) ────────────────────────── */
+  .note-item {
+    padding: 10px; border-radius: 6px; cursor: pointer;
+    margin-bottom: 4px; transition: background .1s;
+  }
+  .note-item:hover { background: var(--surface2); }
+  .note-item.active { background: var(--accent-dim); border-left: 3px solid var(--accent); }
+  .note-item h3 { font-size: 0.88rem; margin-bottom: 2px; font-weight: 500; }
+  .note-item .preview { font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note-item .meta-row { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+
+  /* ── Detail (center) ─────────────────────────── */
+  .detail-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); font-size: 0.9rem; }
+  .detail-view { display: flex; flex-direction: column; gap: 12px; }
+  .detail-view h2 { font-size: 1.15rem; font-weight: 600; }
+  .detail-view .content-block {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; font-size: 0.88rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+    min-height: 80px;
+  }
+  .detail-meta { font-size: 0.8rem; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .detail-meta code {
+    background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 0.78rem;
+    color: var(--text);
+  }
+  .detail-actions { display: flex; gap: 8px; }
+
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tag {
+    background: var(--tag-bg); color: var(--accent); padding: 2px 8px;
+    border-radius: 4px; font-size: 0.72rem;
+  }
+  .ts { font-size: 0.75rem; color: var(--muted); }
+
+  /* ── Note form (modal-like, replaces detail) ── */
+  .note-form { display: flex; flex-direction: column; gap: 10px; }
+  .note-form label { font-size: 0.8rem; color: var(--muted); margin-bottom: -6px; }
+  .note-form .row { display: flex; gap: 8px; }
+  .note-form .row > * { flex: 1; }
+
+  /* ── Links panel (right) ─────────────────────── */
+  .link-form { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+  .link-form .row { display: flex; gap: 6px; }
+  .link-form select { font-size: 0.8rem; padding: 5px 6px; flex: 1; }
+  .link-item {
+    font-size: 0.82rem; padding: 8px; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; margin-bottom: 6px;
+  }
+  .link-top { display: flex; justify-content: space-between; align-items: center; }
+  .link-label { color: var(--muted); }
+  .link-label strong { color: var(--text); cursor: pointer; }
+  .link-label strong:hover { color: var(--accent); }
+  .link-rel-badge {
+    display: inline-block; font-size: 0.72rem; padding: 1px 6px;
+    border-radius: 3px; margin-left: 4px;
+  }
+  .link-rel-badge.related_to { background: #1e3a5f; color: #6cb4ff; }
+  .link-rel-badge.depends_on { background: #3a2a1e; color: #ffaa55; }
+  .link-rel-badge.supports { background: #1e3a2a; color: #55cc77; }
+  .link-actions { display: flex; gap: 4px; align-items: center; }
+  .link-actions select { font-size: 0.75rem; padding: 2px 4px; }
+
+  .empty { color: var(--muted); font-size: 0.82rem; text-align: center; padding: 20px 0; }
+
+  /* ── Toast ───────────────────────────────────── */
+  .toast-container { position: fixed; top: 16px; right: 16px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 16px; border-radius: 6px; font-size: 0.85rem;
+    animation: fadeIn .2s;
+  }
+  .toast.error { border-color: var(--danger); }
+  .toast.success { border-color: var(--success); }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Personal Knowledge Graph</h1>
+    <div class="stats">
+      <span><span class="stat-num" id="noteCount">0</span> notes</span>
+      <span><span class="stat-num" id="linkCount">0</span> links</span>
+      <span><span class="stat-num" id="tagCount">0</span> tags</span>
+    </div>
+  </header>
+
+  <!-- Search + tag filters -->
+  <div class="toolbar">
+    <input type="text" id="searchInput" placeholder="Search notes by title or content..." />
+    <button onclick="doSearch()">Search</button>
+    <button class="ghost" onclick="clearSearch()">Clear</button>
+    <button onclick="showCreateForm()">+ New Note</button>
+  </div>
+  <div class="tag-filters" id="tagFilters"></div>
+
+  <!-- Three panels -->
+  <div class="main">
+    <!-- Left: note list -->
+    <div class="panel">
+      <div class="panel-head"><span>Notes</span><span id="listInfo"></span></div>
+      <div class="panel-body" id="notesList"></div>
+    </div>
+
+    <!-- Center: detail / form -->
+    <div class="panel">
+      <div class="panel-head"><span id="centerTitle">Detail</span></div>
+      <div class="panel-body" id="centerPanel">
+        <div class="detail-empty">Select a note or create a new one</div>
+      </div>
+    </div>
+
+    <!-- Right: links -->
+    <div class="panel">
+      <div class="panel-head"><span id="linksTitle">Links</span></div>
+      <div class="panel-body" id="linksPanel">
+        <p class="empty">Select a note to manage links</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toasts"></div>
+
+<script>
+const API = '/api';
+let allNotes = [];
+let displayedNotes = [];
+let selectedId = null;
+let activeTag = null;
+let formMode = null; // null | 'create' | 'edit'
+
+// ── Toasts ─────────────────────────────────────────
+
+function toast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+// ── API helper ─────────────────────────────────────
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+// ── Data loading ───────────────────────────────────
+
+async function loadNotes() {
+  allNotes = await api('/notes');
+  displayedNotes = allNotes;
+  updateStats();
+  renderTagFilters();
+  renderNoteList();
+  if (selectedId) {
+    const stillExists = allNotes.find(n => n.id === selectedId);
+    if (stillExists) { showDetail(selectedId); loadLinks(selectedId); }
+    else { selectedId = null; showEmptyCenter(); showEmptyLinks(); }
+  }
+}
+
+function updateStats() {
+  document.getElementById('noteCount').textContent = allNotes.length;
+  const allTags = new Set();
+  allNotes.forEach(n => n.tags.forEach(t => allTags.add(t)));
+  document.getElementById('tagCount').textContent = allTags.size;
+  // link count: load async
+  api('/notes').then(() => {
+    let total = 0;
+    const promises = allNotes.map(n => api('/notes/' + n.id + '/links').then(links => { total += links.length; }));
+    Promise.all(promises).then(() => {
+      document.getElementById('linkCount').textContent = Math.floor(total / 2) || total;
+    });
+  });
+}
+
+// ── Tag filters ────────────────────────────────────
+
+function renderTagFilters() {
+  const tags = new Set();
+  allNotes.forEach(n => n.tags.forEach(t => tags.add(t)));
+  const sorted = [...tags].sort();
+  const el = document.getElementById('tagFilters');
+  if (!sorted.length) { el.innerHTML = ''; return; }
+  el.innerHTML = sorted.map(t =>
+    `<span class="tag-pill ${activeTag === t ? 'active' : ''}" onclick="toggleTag('${esc(t)}')">${esc(t)}</span>`
+  ).join('');
+}
+
+function toggleTag(tag) {
+  if (activeTag === tag) { activeTag = null; displayedNotes = allNotes; }
+  else { activeTag = tag; displayedNotes = allNotes.filter(n => n.tags.includes(tag)); }
+  renderTagFilters();
+  renderNoteList();
+}
+
+// ── Note list ──────────────────────────────────────
+
+function renderNoteList() {
+  const el = document.getElementById('notesList');
+  document.getElementById('listInfo').textContent = displayedNotes.length !== allNotes.length
+    ? `${displayedNotes.length} / ${allNotes.length}` : '';
+  if (!displayedNotes.length) {
+    el.innerHTML = '<p class="empty">No notes found</p>';
+    return;
+  }
+  el.innerHTML = displayedNotes.map(n => `
+    <div class="note-item ${n.id === selectedId ? 'active' : ''}" onclick="selectNote('${n.id}')">
+      <h3>${esc(n.title)}</h3>
+      <div class="preview">${esc(n.content)}</div>
+      ${n.tags.length ? `<div class="meta-row">${n.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+// ── Selection ──────────────────────────────────────
+
+function selectNote(id) {
+  selectedId = id;
+  formMode = null;
+  renderNoteList();
+  showDetail(id);
+  loadLinks(id);
+}
+
+// ── Detail view (center) ──────────────────────────
+
+function showEmptyCenter() {
+  document.getElementById('centerTitle').textContent = 'Detail';
+  document.getElementById('centerPanel').innerHTML = '<div class="detail-empty">Select a note or create a new one</div>';
+}
+
+function showDetail(id) {
+  const n = allNotes.find(x => x.id === id);
+  if (!n) return showEmptyCenter();
+  document.getElementById('centerTitle').textContent = 'Detail';
+  const metaStr = Object.keys(n.metadata).length ? JSON.stringify(n.metadata, null, 2) : '';
+  document.getElementById('centerPanel').innerHTML = `
+    <div class="detail-view">
+      <h2>${esc(n.title)}</h2>
+      ${n.tags.length ? `<div class="tags">${n.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+      <div class="content-block">${esc(n.content)}</div>
+      ${metaStr ? `<div class="detail-meta"><span>Metadata:</span><code>${esc(metaStr)}</code></div>` : ''}
+      <div class="detail-meta">
+        <span>Created: ${fmtDate(n.created_at)}</span>
+        <span>Updated: ${fmtDate(n.updated_at)}</span>
+        <span>ID: <code>${n.id}</code></span>
+      </div>
+      <div class="detail-actions">
+        <button class="sm" onclick="showEditForm('${n.id}')">Edit</button>
+        <button class="sm danger" onclick="deleteNote('${n.id}')">Delete</button>
+      </div>
+    </div>
+  `;
+}
+
+// ── Note form (create / edit) ──────────────────────
+
+function showCreateForm() {
+  formMode = 'create';
+  selectedId = null;
+  renderNoteList();
+  showEmptyLinks();
+  document.getElementById('centerTitle').textContent = 'New Note';
+  document.getElementById('centerPanel').innerHTML = buildForm({});
+}
+
+function showEditForm(id) {
+  const n = allNotes.find(x => x.id === id);
+  if (!n) return;
+  formMode = 'edit';
+  document.getElementById('centerTitle').textContent = 'Edit Note';
+  document.getElementById('centerPanel').innerHTML = buildForm(n);
+}
+
+function buildForm(note) {
+  const isEdit = !!note.id;
+  const metaStr = note.metadata && Object.keys(note.metadata).length ? JSON.stringify(note.metadata, null, 2) : '';
+  return `
+    <div class="note-form">
+      <label>Title</label>
+      <input type="text" id="fTitle" value="${esc(note.title || '')}" placeholder="Note title" />
+      <label>Content</label>
+      <textarea id="fContent" placeholder="Write your note content...">${esc(note.content || '')}</textarea>
+      <label>Tags (comma-separated)</label>
+      <input type="text" id="fTags" value="${esc((note.tags || []).join(', '))}" placeholder="e.g. python, algorithms" />
+      <label>Metadata (JSON, optional)</label>
+      <textarea id="fMeta" style="min-height:50px;font-family:monospace;font-size:0.82rem" placeholder='{"key": "value"}'>${esc(metaStr)}</textarea>
+      <div class="row">
+        <button onclick="saveNote('${note.id || ''}')">${isEdit ? 'Update Note' : 'Create Note'}</button>
+        <button class="ghost" onclick="${isEdit ? `showDetail('${note.id}')` : 'showEmptyCenter()'}">Cancel</button>
+      </div>
+    </div>
+  `;
+}
+
+async function saveNote(existingId) {
+  const title = document.getElementById('fTitle').value.trim();
+  const content = document.getElementById('fContent').value.trim();
+  const tags = document.getElementById('fTags').value.split(',').map(t => t.trim()).filter(Boolean);
+  const metaRaw = document.getElementById('fMeta').value.trim();
+
+  if (!title || !content) { toast('Title and content are required', 'error'); return; }
+
+  let metadata = {};
+  if (metaRaw) {
+    try { metadata = JSON.parse(metaRaw); }
+    catch { toast('Invalid JSON in metadata field', 'error'); return; }
+  }
+
+  try {
+    if (existingId) {
+      await api('/notes/' + existingId, { method: 'PUT', body: JSON.stringify({ title, content, tags, metadata }) });
+      toast('Note updated');
+      selectedId = existingId;
+    } else {
+      const created = await api('/notes', { method: 'POST', body: JSON.stringify({ title, content, tags, metadata }) });
+      toast('Note created');
+      selectedId = created.id;
+    }
+    formMode = null;
+    await loadNotes();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function deleteNote(id) {
+  if (!confirm('Delete this note and all its links?')) return;
+  try {
+    await api('/notes/' + id, { method: 'DELETE' });
+    toast('Note deleted');
+    if (selectedId === id) { selectedId = null; showEmptyCenter(); showEmptyLinks(); }
+    await loadNotes();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Search ─────────────────────────────────────────
+
+async function doSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  if (!q) return clearSearch();
+  try {
+    activeTag = null;
+    displayedNotes = await api('/notes/search?q=' + encodeURIComponent(q));
+    renderTagFilters();
+    renderNoteList();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  activeTag = null;
+  displayedNotes = allNotes;
+  renderTagFilters();
+  renderNoteList();
+}
+
+document.getElementById('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch();
+});
+
+// ── Links panel (right) ───────────────────────────
+
+function showEmptyLinks() {
+  document.getElementById('linksTitle').textContent = 'Links';
+  document.getElementById('linksPanel').innerHTML = '<p class="empty">Select a note to manage links</p>';
+}
+
+async function loadLinks(noteId) {
+  const note = allNotes.find(n => n.id === noteId);
+  document.getElementById('linksTitle').textContent = 'Links' + (note ? ' \u2014 ' + note.title : '');
+  try {
+    const links = await api('/notes/' + noteId + '/links');
+    renderLinks(noteId, links);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function renderLinks(noteId, links) {
+  const otherNotes = allNotes.filter(n => n.id !== noteId);
+  const targetOpts = otherNotes.map(n => `<option value="${n.id}">${esc(n.title)}</option>`).join('');
+
+  let html = `
+    <div class="link-form">
+      <div class="row">
+        <select id="linkTarget">${targetOpts || '<option disabled>No other notes</option>'}</select>
+      </div>
+      <div class="row">
+        <select id="linkRel">
+          <option value="related_to">related to</option>
+          <option value="depends_on">depends on</option>
+          <option value="supports">supports</option>
+        </select>
+        <button class="sm" onclick="createLink('${noteId}')" ${otherNotes.length ? '' : 'disabled'}>Add Link</button>
+      </div>
+    </div>
+  `;
+
+  if (!links.length) {
+    html += '<p class="empty">No links yet</p>';
+  } else {
+    html += links.map(lk => {
+      const isSource = lk.source_id === noteId;
+      const otherId = isSource ? lk.target_id : lk.source_id;
+      const otherNote = allNotes.find(n => n.id === otherId);
+      const arrow = isSource ? '\u2192' : '\u2190';
+      const relDisplay = lk.relationship.replace(/_/g, ' ');
+      return `
+        <div class="link-item">
+          <div class="link-top">
+            <span class="link-label">
+              ${arrow}
+              <strong onclick="selectNote('${otherId}')">${esc(otherNote ? otherNote.title : otherId)}</strong>
+              <span class="link-rel-badge ${lk.relationship}">${relDisplay}</span>
+            </span>
+            <div class="link-actions">
+              <select onchange="updateLinkRel('${lk.id}', this.value, '${noteId}')" style="font-size:0.75rem;padding:2px 4px">
+                <option value="related_to" ${lk.relationship === 'related_to' ? 'selected' : ''}>related to</option>
+                <option value="depends_on" ${lk.relationship === 'depends_on' ? 'selected' : ''}>depends on</option>
+                <option value="supports" ${lk.relationship === 'supports' ? 'selected' : ''}>supports</option>
+              </select>
+              <button class="sm danger" onclick="deleteLink('${lk.id}', '${noteId}')">x</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('linksPanel').innerHTML = html;
+}
+
+async function createLink(sourceId) {
+  const targetId = document.getElementById('linkTarget').value;
+  const rel = document.getElementById('linkRel').value;
+  if (!targetId) return;
+  try {
+    await api('/links', { method: 'POST', body: JSON.stringify({ source_id: sourceId, target_id: targetId, relationship: rel }) });
+    toast('Link created');
+    loadLinks(sourceId);
+    updateStats();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function updateLinkRel(linkId, newRel, noteId) {
+  try {
+    await api('/links/' + linkId, { method: 'PUT', body: JSON.stringify({ relationship: newRel }) });
+    toast('Link updated');
+    loadLinks(noteId);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function deleteLink(linkId, noteId) {
+  try {
+    await api('/links/' + linkId, { method: 'DELETE' });
+    toast('Link deleted');
+    loadLinks(noteId);
+    updateStats();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Util ───────────────────────────────────────────
+
+function esc(s) {
+  if (!s) return '';
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+    + ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
+// ── Init ───────────────────────────────────────────
+loadNotes();
+</script>
+</body>
+</html>
